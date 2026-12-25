@@ -236,6 +236,8 @@ jobs:
                       return r
 
                   r.stdout = body
+                  err_detail = f"HTTP {code}: {body.strip()[:400]}" if body.strip() else f"HTTP {code}"
+                  r.stderr = f"{r.stderr.strip()} | {err_detail}" if (r.stderr or "").strip() else err_detail
                   r.returncode = 1
                   last = r
                   if code in ("403", "429") or (code.isdigit() and int(code) >= 500):
@@ -315,7 +317,7 @@ jobs:
                   save_id_cache()
                   return rel
               cr = api_req("POST", f"https://api.github.com/repos/{target_repo}/releases", token, data={"tag_name": t, "name": f"{REL_TITLE} ({t})", "body": REL_BODY})
-              if cr.returncode != 0 and "422" in (cr.stderr or ""):
+              if cr.returncode != 0 and any(k in (cr.stderr or "") for k in ("422", "404", "already_exists")):
                   ensure_not_empty(target_repo, token)
                   r2 = api_req("GET", f"https://api.github.com/repos/{target_repo}/releases/tags/{t}", token, use_etag=True)
                   if r2.returncode == 0:
