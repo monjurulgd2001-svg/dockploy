@@ -227,6 +227,8 @@ jobs:
                       return r
 
                   r.stdout = body
+                  err_detail = f"HTTP {code}: {body.strip()[:400]}" if body.strip() else f"HTTP {code}"
+                  r.stderr = f"{r.stderr.strip()} | {err_detail}" if (r.stderr or "").strip() else err_detail
                   r.returncode = 1
                   last = r
                   if code in ("403", "429") or (code.isdigit() and int(code) >= 500):
@@ -306,7 +308,7 @@ jobs:
                   save_id_cache()
                   return rel
               cr = api_req("POST", f"https://api.github.com/repos/{target_repo}/releases", token, data={"tag_name": t, "name": f"{REL_TITLE} ({t})", "body": REL_BODY})
-              if cr.returncode != 0 and "422" in (cr.stderr or ""):
+              if cr.returncode != 0 and any(k in (cr.stderr or "") for k in ("422", "404", "already_exists")):
                   ensure_not_empty(target_repo, token)
                   r2 = api_req("GET", f"https://api.github.com/repos/{target_repo}/releases/tags/{t}", token, use_etag=True)
                   if r2.returncode == 0:
@@ -1992,14 +1994,7 @@ jobs:
                 for _ in $(seq 1 120); do
                   if [ -f /tmp/cf_router/p2p_ack ]; then
                     echo "[P2P-HANDOFF] ACK received from new runner! Transfer complete."
-                    [ -f /tmp/cf_router/p2p_server.pid ] && kill "$(cat /tmp/cf_router/p2p_server.pid)" 2>/dev/null || true
-                    sudo rm -f /tmp/cf_router/handoff_snapshot.tar.zst /tmp/cf_router/p2p_active
-                    echo "[24/7-RENEW] Stopping old cloudflared and exiting cleanly..."
-                    CF_PID=$(cat /tmp/cf_router/cloudflared.pid 2>/dev/null || true)
-                    [ -n "$CF_PID" ] && kill "$CF_PID" 2>/dev/null || true
-                    sudo pkill -f cloudflared 2>/dev/null || true
-                    /tmp/notify.sh "Handoff Complete (Old Runner Stopped): ${PANEL_URL}" &
-                    break 2
+                    break
                   fi
                   sleep 2
                 done
